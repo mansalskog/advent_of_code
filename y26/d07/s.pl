@@ -1,0 +1,51 @@
+#!/usr/bin/perl -l 
+
+use strict; use warnings;
+
+my %direct = ();
+my %position = ();
+
+sub fnd {
+	my ($w) = @_;
+	if ($position{$w}) {
+		return @{ $position{$w} };
+	}
+  my $d = $direct{$w};
+	my $x;
+	my $y;
+	print "$w is $d";
+  if ($d =~ m/at ([0-9]+),([0-9]+)/) {
+		$x = $1;
+		$y = $2;
+	} elsif ($d =~ m/([+-][0-9]+),([+-][0-9]+) from ([A-Z]+)/) {
+		my ($dx,$dy) = ($1,$2);
+		my ($x1,$y1) = fnd($3);
+		$x = $x1 + $dx;
+		$y = $y1 + $dy;
+		print "Moving $1,$2 from $x1,$y1 to arrive at $x,$y";
+	} elsif ($d =~ m/between ([A-Z]+) and ([A-Z]+)/) {
+		my ($alp,$bet) = ($1,$2);
+		my ($x1,$y1) = fnd($alp);
+		my ($x2,$y2) = fnd($bet);
+		$x = ($x2 - $x1) / 2 + $x1;
+		$y = ($y2 - $y1) / 2 + $y1;
+		print "Finding middle of $alp $x1,$y1 and $bet $x2,$y2 to be $x,$y";
+		if ($x != int($x) || $y != int($y)) {
+			die "Something broke";
+		}
+	} else {
+	  die "Invalid route: [$d] for ", $w;	
+	}
+	print "Found ", $w, " at $x,$y";
+	@position{$w} = [$x,$y];
+	return @{ $position{$w} };
+}
+
+while (<>) {
+	chomp;
+	my @p = split / is /;
+	$direct{$p[0]} = $p[1];
+}
+
+my ($x,$y) = fnd "SHOVEL";
+print "$x,$y";
