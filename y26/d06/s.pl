@@ -26,7 +26,7 @@ END {
 			my %dist = ($corner => 0);
 			my %visit = ();
 			while (@front) {
-				my $curr = pop @front;
+				my $curr = shift @front;
 				for my $nxt (@{ $c{$curr} }) {
 					next if exists $dist{$nxt};
 					$dist{$nxt} = $dist{$curr} + 1;
