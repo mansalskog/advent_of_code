@@ -11,10 +11,11 @@ sub printmatrix {
 }
 
 sub firstnonzero {
-	my @row = @{ $_[0] };
+	my $row = $_[0];
 	my $i = 0;
-	for ($i=0; $i<=$#row; $i++) {
-		if ($row[$i] != 0) {
+	# remember to skip the last column
+	for ($i=0; $i<=$#$row-1; $i++) {
+		if ($row->[$i] != 0) {
 			last;
 		}
 	}
@@ -22,10 +23,10 @@ sub firstnonzero {
 }
 
 sub lastnonzero {
-	my $row = @{ $_[0] };
+	my $row = $_[0];
 	my $i = 0;
-	for ($i=$#row; $i>=0; $i--) {
-		if ($row[$i] != 0) {
+	for ($i=$#$row-1; $i>=0; $i--) {
+		if ($row->[$i] != 0) {
 			last;
 		}
 	}
@@ -37,14 +38,12 @@ sub sortrows {
 	return sort { firstnonzero($a) <=> firstnonzero($b) } @matrix;
 }
 
+my $needle = shift @ARGV;
 my @all_eqn = <>;
-
-my $NEEDLE = "X";
 
 # Find all relevant equations
 
-my %has_var = ($NEEDLE => 1);
-# my %has_var = ("X" => 1);
+my %has_var = ($needle => 1);
 my @eqns = ();
 
 my @rest = @all_eqn;
@@ -166,15 +165,12 @@ printmatrix(\@vars, \@matrix);
 
 # Read out the variables
 my $solved = 0;
-for my $v (@vars) {
-	my $i = $var_idx{$v};
-	if ($matrix[$i]->[$i]) {
-		# print "$v (X) = ", $matrix[$i]->[$width-1] / $matrix[$i]->[$i], "\n";
-		$solved++;
-	}
-	if ($matrix[$i+1]->[$i+1]) {
-		# print "$v (Y) = ", $matrix[$i+1]->[$width-1] / $matrix[$i+1]->[$i+1], "\n";
+for (my $i=0; $i <= $#matrix; $i++) {
+	my $fnz;
+	if (($fnz = firstnonzero($matrix[$i])) == lastnonzero($matrix[$i])) {
+		my $v = $vars[int($fnz / 2)] . (($fnz % 2) ? " (Y)" : " (X)");
+		print "Solved $v = ", $matrix[$i]->[$width-1] / -$matrix[$i]->[$fnz], "\n";
 		$solved++;
 	}
 }
-print "Solved $solved out of ", 2*($#vars+1);
+print "Solved $solved out of ", 2*($#vars+1), "\n";
