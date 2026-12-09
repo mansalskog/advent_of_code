@@ -84,40 +84,22 @@ sub print_board {
 
 sub deduce_one {
 	my ($board,$x,$y) = @_;
-
 	my $row = $board->[$y];
 	my $c = $row->[$x];
+
+	# $left contains the tile to the left of us's value for its right connection.
+	# -1 means indeterminate, 0 means false, 1 means true
 	my $tmp;
-	# if both left and right are in bounds, and both are set, then we can be
-	# sure that this is a "-" tile
-	if ($x-1 >= 0 && (num_set($tmp = $row->[$x-1]) <= 2 && $tmp & $RIGHT)) {
-		if ($x+1 <= $#$row && (num_set($tmp = $row->[$x+1]) <= 2 && $tmp & $LEFT)) {
-			return 0b1100;
-		}
-	}
+	my $left = $x-1 >= 0 && (num_set($tmp = $row->[$x-1]) >= 2 ? ($tmp & $RIGHT) >> 2 : 0);
+	my $right = $x+1 <= $#$row && (num_set($tmp = $row->[$x+1]) >= 2 ? ($tmp & $LEFT) >> 3 : 0);
 
-	if ($y-1 >= 0 && (num_set($tmp = $board->[$y-1]->[$x]) <= 2 && $tmp & $DOWN)) {
-		if ($y+1 <= $#$board && (num_set($tmp = $board->[$y+1]->[$x]) <= 2 && $tmp & $UP)) {
-			return 0b0011;
-		}
-	}
+	my $up = $y-1 >= 0 && (num_set($tmp = $board->[$y-1]->[$x]) <= 2 ? ($tmp & $DOWN) >> 0 : 0);
+	my $down = $y+1 <= $#$board && (num_set($tmp = $board->[$y+1]->[$x]) <= 2 ? ($tmp & $UP) >> 1 : 0);
 
-	# if the column to the left is fixed, and its right bit is not set, then unset our left bit
-	# also unset our bit if the colum to the left is oob (no connection)
-	if ($x-1 < 0 || (num_set($tmp = $row->[$x-1]) <= 2 && !($tmp & $RIGHT))) {
-		return $c & ~$LEFT;
-	}
-
-	if ($x+1 > $#$row || (num_set($tmp = $row->[$x+1]) <= 2 && !($tmp & $LEFT))) {
-		return $c & ~$RIGHT;
-	}
-
-	if ($y-1 < 0 || (num_set($tmp = $board->[$y-1]->[$x]) <= 2 && !($tmp & $DOWN))) {
-		return $c & ~$UP;
-	}
-
-	if ($y+1 > $#$board || (num_set($tmp = $board->[$y+1]->[$x]) <= 2 && !($tmp & $UP))) {
-		return $c & ~$DOWN;
+	if ($left + $right + $up + $down == 2) {
+		print "$x,$y was $c has constraints $left, $right, $up, $down\n";
+		my $c1 = ($left << 3) | ($right << 2) | ($up << 1) | ($down << 0);
+		return $c1;
 	}
 
 	return $c;
