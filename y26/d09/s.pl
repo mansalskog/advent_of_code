@@ -42,6 +42,8 @@ sub right {
 	return "N";
 }
 
+# Find all points that can be deduced immediately from the current board, and
+# repair them
 sub repair {
 	my ($board) = @_;
 	my $n = 0;
@@ -85,6 +87,88 @@ sub repair {
 	return $n;
 }
 
+# Construct a graph of all connections
+sub constr_graph {
+	my ($board) = @_;
+	my %g = ();
+	# Construct from the board
+	for (my $y=0; $y <= $#$board; $y++) {
+		my $row = $board->[$y];
+		for (my $x=0; $x <= $#$row; $x++) {
+			my $c = $row->[$x];
+			my %n = ();
+			if ($c eq "#") {
+				$g{$x,$y} = [];
+			} elsif ($c eq ".") {
+				# "Open" nodes can be connected to any, the problem is about removing
+				# connections until they have only two
+				$n{$x-1,$y} = 1;
+				$n{$x+1,$y} = 1;
+				$n{$x,$y-1} = 1;
+				$n{$x,$y+1} = 1;
+			} elsif ($c eq "-") {
+				$n{$x-1,$y} = 1;
+				$n{$x+1,$y} = 1;
+			} elsif ($c eq "|") {
+				$n{$x,$y-1} = 1;
+				$n{$x,$y+1} = 1;
+			} elsif ($c eq "F") {
+				$n{$x+1,$y} = 1;
+				$n{$x,$y+1} = 1;
+			} elsif ($c eq "7") {
+				$n{$x-1,$y} = 1;
+				$n{$x,$y+1} = 1;
+			} elsif ($c eq "L") {
+				$n{$x+1,$y} = 1;
+				$n{$x,$y-1} = 1;
+			} elsif ($c eq "J") {
+				$n{$x-1,$y} = 1;
+				$n{$x,$y-1} = 1;
+			}
+			$g{$x,$y} = \%n;
+		}
+	}
+	return \%g;
+}
+
+sub reduce_graph {
+	my ($g) = @_;
+	# Derive limits on connections from the neighbors
+	# This also removes any connections to "out of bounds"
+	my $del = 0;
+	for my $node (keys %{$g}) {
+		my ($x, $y) = split /$;/, $node;
+		my %n = %{$g->{$x,$y}};
+		for my $other (keys %n) {
+			my ($ox, $oy) = split /$;/, $other;
+			if (!exists $g->{$ox,$oy} || !$g->{$ox,$oy}->{$x,$y}) {
+				print "$x,$y is connected to $ox,$oy, but not the reverse\n";
+				delete $g->{$x,$y}->{$ox,$oy};
+				$del++;
+			}
+		}
+	}
+	return $del;
+}
+
+sub count_undec {
+	my ($g) = @_;
+	# Count number of undecided nodes
+	my $undec = 0;
+	my $nodes = 0;
+	for my $node (keys %{$g}) {
+		my ($x, $y) = split /$;/, $node;
+		my %n = %{$g->{$x,$y}};
+		# print "$x,$y is connected to ", scalar(keys %n), "\n";
+		if (scalar(keys %n) > 2) {
+			$undec++;
+		}
+		$nodes++;
+	}
+	# print "Grapgh contains $undec undecided nodes out of $nodes\n";
+	return $nodes;
+}
+
 our %times = (
 	"|" => 2,
 	"-" => 3,
@@ -123,3 +207,9 @@ do {
 	print_board(\@board);
 } while (repair(\@board));
 print "Score: ", score(\@board), "\n";
+
+my $g = constr_graph(\@board);
+print "Removed ", reduce_graph($g), " connections from the graph\n";
+print "Removed ", reduce_graph($g), " connections from the graph\n";
+print "Removed ", reduce_graph($g), " connections from the graph\n";
+print "The graph contains ", count_undec($g), " undecided nodes\n";
