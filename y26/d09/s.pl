@@ -87,6 +87,14 @@ sub repair {
 	return $n;
 }
 
+# An integer key for the node, for simplicity
+sub nodekey {
+	my ($board,$x,$y) = @_;
+	my $k = ($#$board+1) * $x + $y;
+	# print "Assigning node $x, $y the key $k\n";
+	return $k;
+}
+
 # Construct a graph of all connections
 sub constr_graph {
 	my ($board) = @_;
@@ -141,8 +149,12 @@ sub reduce_graph {
 		my %n = %{$g->{$x,$y}};
 		for my $other (keys %n) {
 			my ($ox, $oy) = split /$;/, $other;
-			if (!exists $g->{$ox,$oy} || !$g->{$ox,$oy}->{$x,$y}) {
-				print "$x,$y is connected to $ox,$oy, but not the reverse\n";
+			if (!exists $g->{$ox,$oy}) {
+				# print "$x,$y is connected to $ox,$oy which does not exist\n";
+				delete $g->{$x,$y}->{$ox,$oy};
+				$del++;
+			} elsif (!$g->{$ox,$oy}->{$x,$y}) {
+				# print "$x,$y is connected to $ox,$oy, but not the reverse\n";
 				delete $g->{$x,$y}->{$ox,$oy};
 				$del++;
 			}
@@ -151,22 +163,118 @@ sub reduce_graph {
 	return $del;
 }
 
-sub count_undec {
-	my ($g) = @_;
-	# Count number of undecided nodes
-	my $undec = 0;
-	my $nodes = 0;
+# Create a graph representation that's stored by undirected edges, and each edge
+# can be "fixed" or "undecided".
+sub edge_graph {
+	my ($g,$board) = @_;
+	my %G = ();
+	# All connections known for certain are represented by 1
 	for my $node (keys %{$g}) {
 		my ($x, $y) = split /$;/, $node;
 		my %n = %{$g->{$x,$y}};
-		# print "$x,$y is connected to ", scalar(keys %n), "\n";
-		if (scalar(keys %n) > 2) {
-			$undec++;
+		if (scalar(keys %n) == 2) {
+			for my $other (keys %n) {
+				my ($ox,$oy) = split /$;/, $other;
+				# make sure to always store the edges in order, because they are undirected
+				my ($k1,$k2) = sort {$a<=>$b} (nodekey($board,$x,$y), nodekey($board,$ox,$oy));
+				$G{$k1,$k2} = 1;
+			}
 		}
-		$nodes++;
 	}
-	# print "Grapgh contains $undec undecided nodes out of $nodes\n";
-	return $nodes;
+	# All "speculative" connections are representety by 1
+	for my $node (keys %{$g}) {
+		my ($x, $y) = split /$;/, $node;
+		my %n = %{$g->{$x,$y}};
+		if (scalar(keys %n) > 2) {
+			for my $other (keys %n) {
+				my ($ox,$oy) = split /$;/, $other;
+				# make sure to always store the edges in order, because they are undirected
+				my ($k1,$k2) = sort {$a<=>$b} (nodekey($board,$x,$y), nodekey($board,$ox,$oy));
+				if ($G{$k1,$k2}) {
+					# print "The connection between $x,$y ($k1) and $ox,$oy ($k2) is already known!\n";
+				} else {
+					$G{$k1,$k2} = 2;
+				}
+			}
+		}
+	}
+	my $known = 0;
+	my $undec = 0;
+	for my $edge (keys %G) {
+		$known++ if ($G{$edge} == 1);
+		$undec++ if ($G{$edge} == 2);
+	}
+	print "We have $undec undecided edges and $known known edges, total ", scalar(keys %G), "\n";
+	return %G;
+}
+
+sub verify_graph {
+	my ($G,$print) = @_;
+	my %G = %{$G};
+	my %visited = (); # Contains the node indices to be visited
+	for my $edge (keys %G) {
+		my ($k1,$k2) = split /$;/, $edge;
+		$visited{$k1}++;
+		$visited{$k2}++;
+	}
+	for my $k (keys %visited) {
+		if ($visited{$k} > 2) {
+			$print and print "Node $k has too many edges!\n";
+			return 0;
+		}
+	}
+	my $start = (sort keys %visited)[0];
+	my $node = $start;
+	do {
+		my $next = -1;
+		for my $cand (keys %visited) {
+			next if $visited{$cand};
+			if ($G{$node,$cand}) {
+				$next = $cand;
+				last;
+			}
+		}
+		if ($next == -1) {
+			$print and print "No more possible nodes to visit from $node!\n";
+			return 0;
+		}
+		# print "Moving from node $node to $next\n";
+		$visited{$node} = 1;
+		$node = $next;
+	} while ($node != $start);
+	print "Came back to the start";
+	return 1;
+}
+
+# Find all uncecided edges and check all possible values for them. This will
+# take 2^N tries where N is the number of undecided edges. Each try involves
+# checking the whole graph using verify_graph which checks that each node
+# has exactly two edges, and that the entire graph is one full loop.
+sub brute_force {
+	my ($G) = @_;
+	my %G = %{$G};
+	# List of strings which are undecided edges
+	my @undec = ();
+	for my $edge (keys %G) {
+		if ($G{$edge} == 2) {
+			push @undec, $edge;
+		}
+	}
+	my $N = $#undec+1;
+	print "We have $N undecided edges\n";
+	for (my $i=0; $i< 1<<$N; $i++) {
+		my $r = int(rand(1<<$N));
+		my $print = 1; # ($i % 100000 == 0);
+		$print and printf "Trying configuration: %0*b which is %.3f%%\n", $N, $r, ($i / (1<<$N) * 100);
+		for (my $j = 0; $j <= $#undec; $j++) {
+			my $edge = $undec[$j];
+			my $v = ($r >> $j) & 1;
+			# print "setting edge $edge to $v\n";
+			$G{$edge} = $v;
+		}
+		my $valid = verify_graph(\%G,$print);
+		last if ($valid);
+	}
 }
 
 our %times = (
@@ -212,4 +320,6 @@ my $g = constr_graph(\@board);
 print "Removed ", reduce_graph($g), " connections from the graph\n";
 print "Removed ", reduce_graph($g), " connections from the graph\n";
 print "Removed ", reduce_graph($g), " connections from the graph\n";
-print "The graph contains ", count_undec($g), " undecided nodes\n";
+my %G = edge_graph($g, \@board);
+verify_graph(\%G);
+brute_force(\%G);
