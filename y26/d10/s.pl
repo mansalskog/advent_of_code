@@ -4,7 +4,7 @@ use strict; use warnings;
 sub finished {
 	my ($grid, $curr) = @_;
 	for my $p (split /;/, $curr) {
-		return 0 if ($grid->{$p} ne "S");
+		return 0 if (!exists $grid->{$p} || $grid->{$p} ne "S");
 	}
 	return 1; # all position pointed at a "S"
 }
@@ -12,22 +12,27 @@ sub finished {
 sub neighbor {
 	my ($grid, $curr) = @_;
 	my @nbs = ();
-	for my $dx (-1, 1) {
-		for my $dy (-1, 1) {
-			my $nb = "";
-			for my $p (split /;/, $curr) {
-				my ($x,$y) = split /,/, $p;
-				my $np = ($x+$dx) . "," . ($y+$dy);
-				if ($grid->{$np} ne "#") {
-					# Can move this to here
-					$nb .= $np;
-				} else {
-					# Cannot move, stay
-					$nb .= $p;
-				}
+	my @moves = ([1,0],[0,1],[-1,0],[0,-1]);
+	for my $delta (@moves) {
+		my ($dx,$dy) = @{$delta};
+		# print "trying move $dx,$dy\n";
+		my @nb = ();
+		for my $p (split /;/, $curr) {
+			my ($x,$y) = split /,/, $p;
+			my $np = ($x+$dx) . "," . ($y+$dy);
+			if (exists $grid->{$np} && $grid->{$np} ne "#") {
+				# Can move this to here
+				# print "Can move to $np\n";
+				push @nb, $np;
+			} else {
+				# Cannot move, stay
+				# print "Can not move to $np\n";
+				push @nb, $p;
 			}
 		}
+		push @nbs, join(";", @nb);
 	}
+	# print "Returning neighbors ", $#nbs+1, "\n";
 	return @nbs;
 }
 
@@ -39,23 +44,27 @@ sub solve_mult {
 	my @front = ($starts);
 	my %dist = ($starts => 0);
 	my $curr;
+	my $proc = 0;
 	while (@front) {
 		$curr = shift @front;
-		print "We are at $curr\n";
+		print "Processed $proc, current frontier has ", $#front+1, "\n";
+		# print "We are at $curr\n";
 		last if finished($grid, $curr);
-		for my $next (neighbor($curr)) {
-			print "$next is ";
+		for my $next (neighbor($grid, $curr)) {
+			$proc++;
+			# print "$next is ";
 			if (exists $dist{$next}) {
-				print "already visited\n";
+				# print "already visited\n";
 				next;
 			}
 			$dist{$next} = $dist{$curr} + 1;
-			print "at distance $dist{$next}";
+			# print "at distance $dist{$next}";
 			push @front, $next;
 		}
 	}
+	# print "finished at $curr\n";
 	if (finished($grid, $curr)) {
-		print "Found the end at $curr with distance ", $dist{$curr}, "\n";
+		# print "Found the end at $curr with distance ", $dist{$curr}, "\n";
 		return $dist{$curr};
 	}
 	die "Couldn't find the end for $starts\n";
@@ -65,7 +74,7 @@ sub solve_mult {
 sub solve_sim {
 	my ($grid) = @_;
 	my ($w,$h) = grid_dims($grid);
-	my @starts = [];
+	my @starts = ();
 	for (my $y = 0; $y < $h; $y++) {
 		for (my $x = 0; $x < $w; $x++) {
 			if (exists $grid->{"$x,$y"} && $grid->{"$x,$y"} eq "@") {
@@ -73,7 +82,7 @@ sub solve_sim {
 			}
 		}
 	}
-	return solve_mult($grid, \@starts);
+	return solve_mult($grid, join ";", @starts);
 }
 
 sub neighbors {
@@ -179,7 +188,7 @@ my $p1 = 1;
 my $p2 = 1;
 for my $g (@grids) {
 	my $s1 = solve_all($g);
-	print "score part 1: $s\n";
+	print "score part 1: $s1\n";
 	$p1 *= $s1;
 
 	my $s2 = solve_sim($g);
