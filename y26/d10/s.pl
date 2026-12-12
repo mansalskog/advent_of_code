@@ -30,7 +30,10 @@ sub neighbor {
 				push @nb, $p;
 			}
 		}
-		push @nbs, join(";", @nb);
+		my $next = join(";", @nb);
+		if ($next ne $curr) {
+			push @nbs, $next;
+		}
 	}
 	# print "Returning neighbors ", $#nbs+1, "\n";
 	return @nbs;
@@ -52,13 +55,13 @@ sub solve_mult {
 		last if finished($grid, $curr);
 		for my $next (neighbor($grid, $curr)) {
 			$proc++;
-			# print "$next is ";
+			print "$next is ";
 			if (exists $dist{$next}) {
-				# print "already visited\n";
+				print "already visited\n";
 				next;
 			}
 			$dist{$next} = $dist{$curr} + 1;
-			# print "at distance $dist{$next}";
+			print "at distance $dist{$next}\n";
 			push @front, $next;
 		}
 	}
