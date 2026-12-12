@@ -32,9 +32,9 @@ sub e_stmt {
 }
 
 sub e_prog {
-	my ($stmts, $acc) = @_;
-	for my $s (@{$stmts}) {
-		$acc = e_stmt(@{$s}, $acc);
+	my ($stmts, $from_idx, $acc) = @_;
+	for (my $i = $from_idx; $i <= $#$stmts; $i++) {
+		$acc = e_stmt(@{$stmts->[$i]}, $acc);
 	}
 	return $acc;
 }
@@ -88,14 +88,63 @@ sub uniq {
 	grep { !$seen{$_}++} @_;
 }
 
+our %is_valid = ();
+
+sub valid {
+	my ($stmts, $from_idx, @cands) = @_;
+	my @val = ();
+	our %is_valid;
+	for my $cand (@cands) {
+		my $cand1 = $cand;
+		my $i;
+		my @visited = ();
+		for ($i = $from_idx; $i < $#$stmts; $i++) {
+			push @visited, [$i, $cand1];
+			# print "Visiting $cand1 at index $i\n";
+			my $cand1 = e_stmt(@{$stmts->[$i]}, $cand1); # compute the candidate after running this line
+			if (exists $is_valid{$i+1,$cand1}) {
+				print "We already know that $cand1 at $i is ", $is_valid{$i+1, $cand1}, "\n";
+				# if we've already checked if it's valid from here on, save it and all visited
+				for my $v (@visited) {
+					my ($idx,$cand2) = @{$v};
+					$is_valid{$idx,$cand2} = $is_valid{$i+1,$cand1};
+				}
+				last;
+			}
+		}
+		if ($i == $#$stmts+1) {
+			# no early exit, so we ran the entire program.
+			# cand1 contains our final result, so if it's correct we store valid for
+			# the entire path
+			# print "result was: $cand1\n";
+			for my $v (@visited) {
+				my ($idx,$cand2) = @{$v};
+				my $vvv = $cand1 == 2026;
+				# print "that means $idx, $cand2 was ", $vvv, "\n";
+				$is_valid{$idx,$cand2} = $vvv;
+			}
+		}
+
+		print "Checking $from_idx, $cand which is ", $is_valid{$from_idx, $cand}, "\n";
+		if ($is_valid{$from_idx,$cand}) {
+			push @val, $cand;
+		}
+	}
+	return @val;
+}
+
 # Evaluate the inverse of the program, takes a list of results and returns a
 # list of initial accumulators that produce it
 sub inv_prog {
 	my ($stmts, @accs) = @_;
-	for my $s (reverse @{$stmts}) {
-		@accs = inv_stmt(@{$s}, @accs);
-		@accs = uniq sort @accs;
-		print "Now we have ", $#accs+1, "\n";
+	for (my $i = $#$stmts; $i >= 0; $i--) {
+		# print "$i, Inverting: ", join(" ", @{$stmts->[$i]}), "\n";
+		@accs = inv_stmt(@{$stmts->[$i]}, @accs);
+		# print "After inverting ", $#accs+1, "\n";
+		@accs = uniq(sort {$a - $b} @accs);
+		# print "After unique ", $#accs+1, "\n";
+		@accs = valid $stmts, $i, @accs;
+		print "For line: $i After valid ", $#accs+1, "\n";
 	}
 	return @accs;
 }
@@ -107,10 +156,4 @@ while (<>) {
 }
 
 my @cands = inv_prog(\@stmts, 2026);
-for my $cand (@cands) {
-	my $res = e_prog(\@stmts, $cand);
-	if ($res == 2026) {
-		print $cand, "\n";
-	}
-}
-
+map { print "$_\n" } @cands; 

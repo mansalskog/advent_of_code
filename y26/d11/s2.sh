@@ -1,2 +1,2 @@
-#!/bin/sh
-./s.pl "$1" | sort | uniq
+#!/bin/bash
+diff <(./s.pl test) answer2
